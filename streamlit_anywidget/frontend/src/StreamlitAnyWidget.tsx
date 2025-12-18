@@ -58,6 +58,7 @@ const StreamlitAnyWidget = (props: StreamlitAnyWidgetProps) => {
         console.log("Loading widget from ESM content");
         
         // Determine which type of ESM format we're dealing with
+        const isBundledFormat = esm_content.slice(-30).match(/\bexport\s?{[A-Za-z]+ as default};/);
         const isClassFormat = esm_content.includes('export default class');
         const isModuleFormat = esm_content.includes('export default {') || 
                               esm_content.includes('export default{');
@@ -118,23 +119,7 @@ const StreamlitAnyWidget = (props: StreamlitAnyWidgetProps) => {
             });
           }
         } 
-        else if (isModuleFormat) {
-          // Handle module format (export default { render })
-          // First clean up the module code to make it evaluable
-          const moduleCode = esm_content
-            .replace(/export\s+default\s*{/, 'const module = {')
-            .replace(/^\s*import.*?;?\s*$/gm, '') // Remove import statements
-            .replace(/^\s*export.*?;?\s*$/gm, '') // Remove other exports
-            + '; return module;';
-          
-          // Create and evaluate module
-          const moduleFactory = new Function(moduleCode);
-          const widgetModule = moduleFactory();
-          
-          if (!widgetModule || typeof widgetModule.render !== 'function') {
-            throw new Error("No render function found in the module");
-          }
-          
+        else if (isModuleFormat || isBundledFormat) {
           // Create a model object that handles the communication
           const model = {
             attributes: { ...widgetState },
@@ -176,15 +161,50 @@ const StreamlitAnyWidget = (props: StreamlitAnyWidgetProps) => {
           
           // Store model reference
           modelRef.current = model;
-          
-          // Call render function
-          widgetModule.render({ 
-            model: model, 
-            el: containerRef.current 
-          });
-          
-          console.log("Widget rendered (module format)");
-        } 
+
+          if (isModuleFormat) {
+            // Handle module format (export default { render })
+            // First clean up the module code to make it evaluable
+            const moduleCode = esm_content
+              .replace(/export\s+default\s*{/, 'const module = {')
+              .replace(/^\s*import.*?;?\s*$/gm, '') // Remove import statements
+              .replace(/^\s*export.*?;?\s*$/gm, '') // Remove other exports
+              + '; return module;';
+            
+            // Create and evaluate module
+            const moduleFactory = new Function(moduleCode);
+            let widgetModule = moduleFactory();
+            
+            if (!widgetModule || typeof widgetModule.render !== 'function') {
+              throw new Error("No render function found in the module");
+            }
+
+            // Call render function
+            widgetModule.render({ 
+              model: model, 
+              el: containerRef.current 
+            });
+            console.log("Widget rendered (module format)");
+          }
+          else {
+            // import bundled module
+            // inspired from anywidget's load_esm: https://github.com/manzt/anywidget/blob/77819f877c1cfc750f782f7284cbbb3c7e0c39ab/packages/anywidget/src/widget.js#L108
+            const url = URL.createObjectURL(new Blob([esm_content], { type: "text/javascript" }));
+            let widgetModule = await import(/* webpackIgnore: true */ /* @vite-ignore */ url);
+            URL.revokeObjectURL(url);
+
+            if (!widgetModule || typeof widgetModule.default === "undefined" || typeof widgetModule.default.render !== 'function') {
+              throw new Error("No default render function found in the module");
+            }
+
+            // Call render function
+            widgetModule.default.render({ 
+              model: model, 
+              el: containerRef.current 
+            });
+            console.log("Widget rendered (bundled format)");
+          }
+        }
         else {
           throw new Error("Unsupported ESM format. Must use 'export default class' or 'export default { render }'");
         }

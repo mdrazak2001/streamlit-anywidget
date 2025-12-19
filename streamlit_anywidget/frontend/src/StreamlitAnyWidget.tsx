@@ -69,30 +69,20 @@ const StreamlitAnyWidget = (props: StreamlitAnyWidgetProps) => {
         
         // Clear container
         containerRef.current.innerHTML = '';
+
+        // import module
+        // inspired from anywidget's load_esm: https://github.com/manzt/anywidget/blob/77819f877c1cfc750f782f7284cbbb3c7e0c39ab/packages/anywidget/src/widget.js#L108
+        const url = URL.createObjectURL(new Blob([esm_content], { type: "text/javascript" }));
+        const widgetModule = await import(/* webpackIgnore: true */ /* @vite-ignore */ url);
+        URL.revokeObjectURL(url);
+        if (!widgetModule) {
+          throw new Error("Could not import module")
+        }
         
         if (isClassFormat) {
           // Handle class-based format (export default class Widget {...})
-          const classMatch = esm_content.match(/export\s+default\s+class\s+([A-Za-z0-9_]+)/);
-          if (!classMatch) {
-            throw new Error("Could not find class definition in ESM content");
-          }
           
-          const className = classMatch[1];
-          
-          // Replace ESM syntax with standard JS class
-          const transformedCode = esm_content
-            .replace(/export\s+default\s+class/, 'class')
-            .replace(/^\s*import.*?;?\s*$/gm, '') // Remove import statements if any
-            .replace(/^\s*export.*?;?\s*$/gm, ''); // Remove additional export statements if any
-            
-          // Create function that returns the widget class
-          const functionBody = `
-            ${transformedCode}
-            return ${className};
-          `;
-          
-          const WidgetClassFactory = new Function(functionBody);
-          const WidgetClass = WidgetClassFactory();
+          const WidgetClass = widgetModule.default
           
           if (!WidgetClass) {
             throw new Error("No widget class found in the module");
@@ -120,6 +110,11 @@ const StreamlitAnyWidget = (props: StreamlitAnyWidgetProps) => {
           }
         } 
         else if (isModuleFormat || isBundledFormat) {
+          // Handle module format (export default { render }) and bundled (export {* as default})
+          if (typeof widgetModule.default === "undefined" || typeof widgetModule.default.render !== 'function') {
+            throw new Error("No default render function found in the module");
+          }
+
           // Create a model object that handles the communication
           const model = {
             attributes: { ...widgetState },
@@ -162,48 +157,12 @@ const StreamlitAnyWidget = (props: StreamlitAnyWidgetProps) => {
           // Store model reference
           modelRef.current = model;
 
-          if (isModuleFormat) {
-            // Handle module format (export default { render })
-            // First clean up the module code to make it evaluable
-            const moduleCode = esm_content
-              .replace(/export\s+default\s*{/, 'const module = {')
-              .replace(/^\s*import.*?;?\s*$/gm, '') // Remove import statements
-              .replace(/^\s*export.*?;?\s*$/gm, '') // Remove other exports
-              + '; return module;';
-            
-            // Create and evaluate module
-            const moduleFactory = new Function(moduleCode);
-            let widgetModule = moduleFactory();
-            
-            if (!widgetModule || typeof widgetModule.render !== 'function') {
-              throw new Error("No render function found in the module");
-            }
-
-            // Call render function
-            widgetModule.render({ 
-              model: model, 
-              el: containerRef.current 
-            });
-            console.log("Widget rendered (module format)");
-          }
-          else {
-            // import bundled module
-            // inspired from anywidget's load_esm: https://github.com/manzt/anywidget/blob/77819f877c1cfc750f782f7284cbbb3c7e0c39ab/packages/anywidget/src/widget.js#L108
-            const url = URL.createObjectURL(new Blob([esm_content], { type: "text/javascript" }));
-            let widgetModule = await import(/* webpackIgnore: true */ /* @vite-ignore */ url);
-            URL.revokeObjectURL(url);
-
-            if (!widgetModule || typeof widgetModule.default === "undefined" || typeof widgetModule.default.render !== 'function') {
-              throw new Error("No default render function found in the module");
-            }
-
-            // Call render function
-            widgetModule.default.render({ 
-              model: model, 
-              el: containerRef.current 
-            });
-            console.log("Widget rendered (bundled format)");
-          }
+          // Call render function
+          widgetModule.default.render({ 
+            model: model, 
+            el: containerRef.current 
+          });
+          console.log("Widget rendered (module format)");
         }
         else {
           throw new Error("Unsupported ESM format. Must use 'export default class' or 'export default { render }'");

@@ -67,7 +67,11 @@ def anywidget(widget_instance, key=None):
             css_content = css_attr
 
     # Extract the widget's current state - only get traits marked with sync=True
-    traits = [x for x in widget_instance.traits(sync=True) if not x.startswith("_")]
+    traits = [
+        x
+        for x in widget_instance.traits(sync=True)
+        if not (x.startswith("_") or x in {"comm", "keys", "log", "layout"})
+    ]
     widget_data = widget_instance.get_state(key=traits)
 
     # Pass the data to the frontend

@@ -1,17 +1,22 @@
+from pathlib import Path
+
 import streamlit as st
+
 from streamlit_anywidget import anywidget
 
 try:
-    from anywidget import AnyWidget
     import traitlets
-    
+    from anywidget import AnyWidget
+
     st.title("AnyWidget in Streamlit Demo")
-    st.write("This demonstrates the integration of AnyWidget with Streamlit via a custom component.")
-    
+    st.write(
+        "This demonstrates the integration of AnyWidget with Streamlit via a custom component."
+    )
+
     # Create a counter widget
     class CounterWidget(AnyWidget):
         value = traitlets.Int(0).tag(sync=True)
-        
+
         _esm = """
         export default class CounterWidget {
           constructor(args) {
@@ -61,35 +66,36 @@ try:
           }
         }
         """
-    
+
     # Create the counter widget instance and display it
     st.subheader("Counter Widget")
     counter = CounterWidget()
     counter_state = anywidget(counter, key="counter")
-    
+
     # Display the current value
     st.write(f"Current counter value: {counter.value}")
 
-    
     # Add a slider to control the counter
     new_value = st.slider("Set counter value", 0, 20, counter.value)
     if new_value != counter.value:
         counter.value = new_value
-        counter_state['value'] = new_value
+        counter_state["value"] = new_value
 
     with st.expander("Counter Debug Info"):
         st.write("Counter State:", counter_state)
-        st.json({
-            "counter_value": counter.value,
-        })
-    
+        st.json(
+            {
+                "counter_value": counter.value,
+            }
+        )
+
     # Add a separator
     st.markdown("---")
-    
+
     # Add a text input widget
     class TextWidget(AnyWidget):
         text = traitlets.Unicode("Streamlit x AnyWidget").tag(sync=True)
-        
+
         _esm = """
         export default class TextWidget {
           constructor(args) {
@@ -121,28 +127,27 @@ try:
           }
         }
         """
-    
+
     # Create and display the text widget
     st.subheader("Text Widget Test")
     text_widget = TextWidget()
     text_state = anywidget(text_widget, key="text")
-    
+
     st.write(f"Current text: {text_widget.text}")
-    
+
     # Show debug info
     with st.expander("Text Debug Info"):
         st.write("Text State:", text_state)
-        st.json({
-            "text_value": text_widget.text
-        })
+        st.json({"text_value": text_widget.text})
 
     # Add a separator
     st.markdown("---")
     st.subheader("Module Counter Widget Test")
+
     # Create a counter widget using module-based format
     class ModuleCounterWidget(AnyWidget):
         value = traitlets.Int(0).tag(sync=True)
-        
+
         _esm = """
         function render({ model, el }) {
             // Create function to get current value from model
@@ -172,7 +177,7 @@ try:
         }
         export default { render };
         """
-        
+
         _css = """
         .counter-button {
             background-image: linear-gradient(to right, #a1c4fd, #c2e9fb);
@@ -187,7 +192,7 @@ try:
             background-image: linear-gradient(to right, #c2e9fb, #a1c4fd);
         }
         """
-    
+
     # Create the module-based counter widget
     module_counter = ModuleCounterWidget()
     module_counter_state = anywidget(module_counter, key="module_counter")
@@ -195,11 +200,31 @@ try:
     # Show debug info
     with st.expander("Module Counter Debug Info"):
         st.write("Module-based Counter State:", module_counter_state)
-        st.json({
-            "module_counter_value": module_counter.value
-        })
+        st.json({"module_counter_value": module_counter.value})
 
+    # Add a separator
+    st.markdown("---")
+    st.subheader("Bundled Module Counter Widget Test")
 
+    bundle_dir = Path(__file__).parent / "example_module" / "static"
+
+    # Create a counter widget using bundled module-based format
+    class BundledModuleCounterWidget(AnyWidget):
+        value = traitlets.Int(0).tag(sync=True)
+
+        _esm = bundle_dir / "widget.js"
+        _css = bundle_dir / "widget.css"
+
+    # Create the module-based counter widget
+    bundled_module_counter = BundledModuleCounterWidget()
+    bundled_module_counter_state = anywidget(
+        bundled_module_counter, key="bundled_module_counter"
+    )
+
+    # Show debug info
+    with st.expander("Bundled Module Counter Debug Info"):
+        st.write("Bundled Module-based Counter State:", bundled_module_counter_state)
+        st.json({"bundled_module_counter_value": bundled_module_counter.value})
 
 
 except ImportError:

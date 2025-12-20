@@ -1,0 +1,12 @@
+.bundled-counter-button {
+    background-image: linear-gradient(to right, #fdd7a1, #fbc2c2);
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 50px;
+    color: black;
+    font-weight: bold;
+    cursor: pointer;
+}
+.bundled-counter-button:hover {
+    background-image: linear-gradient(to right, #fbc2c2, #fda1a1);
+}
